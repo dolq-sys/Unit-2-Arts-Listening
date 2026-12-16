@@ -246,7 +246,7 @@ mark.hl{background:#FFE45C;color:inherit;border-radius:3px;padding:0 1px}
 input[type=range]{-webkit-appearance:none;appearance:none;background:transparent}
 input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:99px;background:#CFE3F1}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-7px;border-radius:50%;background:#1487C2}
 input[type=range]::-moz-range-track{height:10px;border-radius:99px;background:#CFE3F1}input[type=range]::-moz-range-thumb{width:24px;height:24px;border:none;border-radius:50%;background:#1487C2}
-.ew:disabled{color:inherit}.ew.hit:disabled{color:#B32020}.ew.fixed:disabled{color:#2B7A00}.toast{top:auto;bottom:96px}
+.mkh .mk{border-radius:50%!important;padding:0!important;font-size:17px!important}.mkh .mk.n{background:#E5383B!important}.mkh{display:inline-flex;align-items:center;gap:6px}.hp{min-height:34px}.ew:disabled{color:inherit}.ew.hit:disabled{color:#B32020}.ew.fixed:disabled{color:#2B7A00}.toast{top:auto;bottom:96px}
 button:focus-visible,input:focus-visible{outline:3px solid #1487C2;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head>
@@ -1002,9 +1002,9 @@ R.while = (m, sc, k) => {
   const answered = () => partQs(p).filter(q => S.ans[q] !== undefined && String(S.ans[q]).trim() !== "").length;
   const chk = $("#chk");
   const refresh = () => { chk.textContent = S.checked[p] ? "Check again" : `Check my answers (${answered()}/10 answered)`; };
-  const clearMark = q => { const el = panel.querySelector(`.gap[data-q="${q}"],.mcq[data-q="${q}"],.slot[data-q="${q}"]`); if (!el) return; const h = $(".mkh", el); if (h) h.innerHTML = ""; $$(".ok-in,.bad-in", el).forEach(x => x.classList.remove("ok-in", "bad-in")); };
+  const clearMark = q => { const el = panel.querySelector(`.gap[data-q="${q}"],.mcq[data-q="${q}"],.slot[data-q="${q}"]`); if (!el) return; const mk = $(".mkh .mk", el); if (mk) mk.remove(); $$(".ok-in,.bad-in", el).forEach(x => x.classList.remove("ok-in", "bad-in")); };
   wireInputs(panel, (q, v) => { S.ans[q] = v; save(); clearMark(q); refresh(); }, q => true);
-  const showRes = () => { markAll(panel, false); $("#res").innerHTML = `Listening ${p}: <span style="color:#3E8E00">${S.score[p]} / 10</span>` + (answered() < 10 ? ` <span class="ins" style="font-size:18px">(${10 - answered()} not answered)</span>` : ""); };
+  const showRes = () => { stopSeg(); markAll(panel, true, p); $("#res").innerHTML = `Listening ${p}: <span style="color:#3E8E00">${S.score[p]} / 10</span>` + (answered() < 10 ? ` <span class="ins" style="font-size:18px">(${10 - answered()} not answered)</span>` : "") + `<div class="ins" style="font-size:20px;font-weight:600;margin-top:6px">Click the headphones beside a question to hear that part again, then change your answer and check again.</div>`; };
   if (S.checked[p]) showRes();
   chk.onclick = () => {
     const n = answered();
