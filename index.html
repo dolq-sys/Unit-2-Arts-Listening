@@ -233,7 +233,7 @@ mark.hl{background:#FFE45C;color:inherit;border-radius:3px;padding:0 1px}
 .dict .dg input{display:block;max-width:100%;padding:7px 12px;font-size:23px;line-height:1.4}
 .dict .dg input:focus{outline:none;border-color:#1CB0F6}
 .dict .fb{display:block;font-size:18px;line-height:1.5;color:#4B5866;min-height:27px;padding-left:4px}
-.dict .fb i{font-style:normal;font-weight:800}.dict .fb .y{color:#2B7A00}.dict .fb .x{color:#B32020;text-decoration:line-through}.dict .fb .m{color:#4B5866;background:#FFF1B8;border-radius:5px;padding:0 5px}
+.dict .fb i{font-style:normal;font-weight:800}.dict .fb .y{color:#2B7A00}.dict .fb .x{color:#B32020;text-decoration:line-through}.dict .fb .m{letter-spacing:2px;white-space:nowrap;display:inline-block;margin:2px 0;line-height:1.35;color:#4B5866;background:#FFF1B8;border-radius:5px;padding:0 5px}
 .dok{background:#E4FBD0;color:#2B7A00;font-weight:800;border-radius:8px;padding:3px 8px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .dfq{max-width:860px;margin:10px auto 0}.dfq .gq{font-size:24px;font-weight:800;margin-bottom:14px}.opts.one{grid-template-columns:1fr}.opts.one .opt{text-align:left;padding:12px 18px}
 .dfq .why{font-size:20px;margin:14px 0 0}.dfq .why:empty{display:none}
@@ -1051,6 +1051,8 @@ R.colloc = (m, sc, k) => {
 
 // ---- POST: dictation (long gaps taken from the sentences that decide the answers)
 const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15 };
+const NUMT = Object.fromEntries(Object.entries(NUMW).map(([w, d]) => [d, w]));
+const hintWord = (w, n) => { w = NUMT[w] || w; let k = 0; return [...w].map(c => c === "'" ? c : k++ < n ? c : "_").join(""); }; // first n letters of a word
 const SPELL = { analyze: "analyse", analyzed: "analysed", synchronized: "synchronised", traveling: "travelling", okay: "ok" };
 function toks(s) {
   s = String(s || "").toLowerCase().replace(/[‘’`´]/g, "'").replace(/[-–—]/g, " ").replace(/£/g, " ");
@@ -1065,21 +1067,21 @@ function compare(typed, answer) { // longest common subsequence -> list of {ok|b
   while (i < n || j < m) {
     if (i < n && j < m && a[i] === b[j]) { out.push({ t: "ok", w: A[i] }); i++; j++; }
     else if (i < n && (j >= m || L[i + 1][j] >= L[i][j + 1])) { out.push({ t: "bad", w: A[i] }); i++; }
-    else { out.push({ t: "miss", w: b[j] }); j++; }
+    else { out.push({ t: "miss", w: B[j] }); j++; }
   }
   return { ok: n === m && L[0][0] === m, out };
 }
 const dkey = (p, k) => p + "_" + k;
-function dictState(p, k) { const id = dkey(p, k); if (!S.dict[id]) S.dict[id] = { tries: 0, v: [], ok: [], mc: 0, mcBad: 0, hint: 0 }; return S.dict[id]; }
+function dictState(p, k) { const id = dkey(p, k); if (!S.dict[id]) S.dict[id] = { tries: 0, v: [], ok: [], mc: 0, mcBad: 0 }; const st = S.dict[id]; if (!st.lv) st.lv = []; if (!st.last) st.last = []; return st; }
 R.dict = (m, sc, k) => {
   const P = PARTS[sc.p - 1], D = P.dict[sc.k], st = dictState(P.id, sc.k), [a, b] = D.t;
   const parts = D.x.split(/\[([^\]]+)\]/), answers = parts.filter((_, j) => j % 2);
   let n = -1;
   m.innerHTML = `<h2>Dictation <span style="color:#7C8996;font-size:22px">${sc.k + 1} / ${P.dict.length}</span></h2>
-  <p class="center ins">This sentence decides the answer to <button class="lnk" id="toq">Question ${D.q}</button>. Listen and type every missing word.</p>
+  <p class="center ins">This sentence decides the answer to <button class="lnk" id="toq">Question ${D.q}</button>. Listen and type every missing word. If a gap is still wrong when you check, you get one more letter of each missing word.</p>
   <div class="player dplayer"><button class="sk" id="db" title="Back 3 seconds">${SVG_BK}<span>3s</span></button><button class="pp" title="Play / Pause">${SVG_PLAY}</button><input type="range" min="0" max="1000" value="0"><span class="tm"></span><button class="hlc" id="slow">Slow 0.75x</button></div>
   <div class="card dict">${parts.map((x, j) => { if (j % 2 === 0) return esc(x); n++; const w = x.split(" ").length; return `<span class="dg" data-n="${n}"><input autocomplete="off" autocapitalize="off" spellcheck="false" style="width:${Math.min(1000, Math.max(170, x.length * 12.5 + 34))}px"><span class="fb">${w} words</span></span>`; }).join("")}</div>
-  <p class="center" id="dact"><button class="btn g" id="dc">Check</button> <button class="btn ghost" id="dh" style="display:none">Show first letters</button></p>
+  <p class="center" id="dact"><button class="btn g" id="dc">Check</button></p>
   <div id="dq"></div>`;
   // clip player
   const au = AUDIO["d" + P.id] || (AUDIO["d" + P.id] = new Audio(AUD[P.id])), pl = $(".dplayer", m), pp = $(".pp", pl), rg = $("input", pl), tm = $(".tm", pl);
@@ -1097,15 +1099,16 @@ R.dict = (m, sc, k) => {
   // gaps
   const gaps = $$(".dg", m);
   const lock = (g, i) => { const t = document.createElement("span"); t.className = "dok"; t.textContent = answers[i]; g.replaceWith(t); };
-  const show = (g, i) => { const r = compare($("input", g).value, answers[i]); const fb = $(".fb", g); fb.innerHTML = r.out.map(o => o.t === "ok" ? `<i class="y">${esc(o.w)}</i>` : o.t === "bad" ? `<i class="x">${esc(o.w)}</i>` : `<i class="m">${st.hint ? esc(o.w[0]) + "…" : "___"}</i>`).join(" "); return r.ok; };
-  gaps.forEach((g, i) => { const inp = $("input", g); inp.value = st.v[i] || ""; if (st.ok[i]) { lock(g, i); return; } inp.oninput = () => { st.v[i] = inp.value; save(); }; inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); e.shiftKey ? toggle() : check(); } }; if (st.tries && st.v[i]) show(g, i); });
-  const helpBtn = () => { $("#dh").style.display = st.tries >= 3 && !st.hint && !answers.every((_, i) => st.ok[i]) ? "" : "none"; };
-  $("#dh").onclick = () => { st.hint = 1; save(); gaps.forEach((g, i) => { if (!st.ok[i]) show(g, i); }); helpBtn(); };
+  const show = (g, i) => { const r = compare($("input", g).value, answers[i]); const fb = $(".fb", g); fb.innerHTML = r.out.map(o => o.t === "ok" ? `<i class="y">${esc(o.w)}</i>` : o.t === "bad" ? `<i class="x">${esc(o.w)}</i>` : `<i class="m">${esc(hintWord(o.w, st.lv[i] || 0))}</i>`).join(" "); return r.ok; };
+  gaps.forEach((g, i) => { const inp = $("input", g); inp.value = st.v[i] || ""; if (st.ok[i]) { lock(g, i); return; } inp.oninput = () => { st.v[i] = inp.value; save(); }; inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); e.shiftKey ? toggle() : check(); } }; if (st.lv[i]) show(g, i); });
   function check() {
     if (!gaps.some((g, i) => !st.ok[i] && $("input", g).value.trim())) { toast("Listen and type first."); return; }
-    st.tries++;
-    gaps.forEach((g, i) => { if (st.ok[i]) return; if (show(g, i)) { st.ok[i] = 1; lock(g, i); } else anim(g, "shake"); });
-    save(); if (answers.every((_, i) => st.ok[i])) { SND.ting2(); follow(); } else { SND.ohno(); const nx = $(".dg input", m); if (nx) nx.focus(); } helpBtn();
+    const cur = gaps.map((g, i) => st.ok[i] ? "" : toks($("input", g).value).join(" "));
+    if (st.tries && cur.every((c, i) => st.ok[i] || c === (st.last[i] || ""))) { toast("Listen again and change your answer first."); return; } // no free letters by clicking Check repeatedly
+    // a new wrong try earns one more letter; empty or unchanged gaps do not
+    st.tries++; const was = st.last; st.last = cur;
+    gaps.forEach((g, i) => { if (st.ok[i]) return; if (compare($("input", g).value, answers[i]).ok) { st.ok[i] = 1; lock(g, i); } else if (cur[i] && cur[i] !== (was[i] || "")) { st.lv[i] = (st.lv[i] || 0) + 1; show(g, i); anim(g, "shake"); } });
+    save(); if (answers.every((_, i) => st.ok[i])) { SND.ting2(); follow(); } else { SND.ohno(); const nx = $(".dg input", m); if (nx) nx.focus(); }
   }
   $("#dc").onclick = check;
   // understanding question
@@ -1118,7 +1121,7 @@ R.dict = (m, sc, k) => {
     $$("#dq .opt").forEach(x => x.onclick = () => { if (+x.dataset.j === D.a) { st.mc = 1; save(); win(); SND.ting(); complete(k); } else { st.mcBad++; save(); x.classList.add("bad"); anim(x, "shake"); SND.ohno(); setTimeout(() => x.classList.remove("bad"), 700); } });
     $("#dq").scrollIntoView({ behavior: "smooth", block: "center" });
   }
-  if (answers.every((_, i) => st.ok[i])) follow(); helpBtn();
+  if (answers.every((_, i) => st.ok[i])) follow();
 };
 // ---- recordings (IndexedDB, survives closing the page)
 const IDB = { db: null,
@@ -1228,7 +1231,7 @@ function dictDone(p) { return PARTS[p - 1].dict.filter((_, i) => S.done["dict" +
 function dictReport(p) {
   return `<h3>Dictation (${dictDone(p)}/${PARTS[p - 1].dict.length})</h3><div class="notes">` + PARTS[p - 1].dict.map((D, i) => {
     const st = S.dict[dkey(p, i)]; if (!st || (!st.tries && !st.v.some(Boolean))) return `<p>${i + 1}. (Question ${D.q}) <span class="ins">not done</span></p>`;
-    let n = -1; return `<p>${i + 1}. (Question ${D.q}, checked ×${st.tries}) ` + D.x.split(/\[([^\]]+)\]/).map((x, j) => { if (j % 2 === 0) return esc(x); n++; return `<span class="ansv ${st.ok[n] ? "y" : "n"}">${esc(st.ok[n] ? x : st.v[n] || "—")}</span>`; }).join("") + `</p>`;
+    let n = -1; return `<p>${i + 1}. (Question ${D.q}, checked ×${st.tries}, letters given: ${Math.max(0, ...(st.lv || []).map(x => x || 0))}) ` + D.x.split(/\[([^\]]+)\]/).map((x, j) => { if (j % 2 === 0) return esc(x); n++; return `<span class="ansv ${st.ok[n] ? "y" : "n"}">${esc(st.ok[n] ? x : st.v[n] || "—")}</span>`; }).join("") + `</p>`;
   }).join("") + `</div>`;
 }
 function snapshot() {
